@@ -1,4 +1,4 @@
-import os,sys,json,sqlite3,time,threading,re,queue
+import os,sys,json,sqlite3,time,threading,re,queue,base64,hmac
 from pathlib import Path
 from http.server import HTTPServer,BaseHTTPRequestHandler
 os.chdir(Path(__file__).resolve().parent)
@@ -63,9 +63,24 @@ def worker():
         finally:
             with lock: pending.discard(lr)
         time.sleep(4)
-host='127.0.0.1:8765'
+allowed_hosts={h.strip() for h in os.getenv('PARCELDESK_HOSTS','127.0.0.1:8765').split(',') if h.strip()}
+allowed_origins={f'http://{h}' for h in allowed_hosts}|{f'https://{h}' for h in allowed_hosts}
+auth_user=os.getenv('PARCELDESK_USER','admin')
+auth_pass=os.getenv('PARCELDESK_PASS','')
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args): pass
+    def check_auth(self):
+        if not auth_pass: return True
+        hdr=self.headers.get('Authorization','')
+        if hdr.startswith('Basic '):
+            try:
+                u,p=base64.b64decode(hdr[6:].strip()).decode('utf-8').split(':',1)
+                if hmac.compare_digest(u,auth_user) and hmac.compare_digest(p,auth_pass): return True
+            except Exception: pass
+        self.send_response(401)
+        self.send_header('WWW-Authenticate','Basic realm="ParcelDesk"')
+        self.end_headers()
+        return False
     def reply(self,body,mime):
         self.send_response(200)
         self.send_header('Content-Type',mime+'; charset=utf-8')
@@ -74,7 +89,9 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
     def do_GET(self):
-        if self.headers.get('Host')!=host:return self.send_error(403)
+        if self.headers.get('Host') not in allowed_hosts:return self.send_error(403)
+        if self.path=='/healthz':return self.reply(b'ok','text/plain')
+        if not self.check_auth():return
         if self.path=='/':return self.reply(Path('index.html').read_bytes(),'text/html')
         if self.path!='/data':return self.send_error(404)
         with lock:
@@ -83,7 +100,8 @@ class Handler(BaseHTTPRequestHandler):
                 if r[0] in pending:r[11]='Checking VRL…'
             self.reply(json.dumps(rows).encode(),'application/json')
     def do_POST(self):
-        if self.headers.get('Origin')!='http://'+host or self.headers.get('Host')!=host or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
+        if self.headers.get('Origin') not in allowed_origins or self.headers.get('Host') not in allowed_hosts or self.headers.get('Content-Type')!='application/json':return self.send_error(403)
+        if not self.check_auth():return
         try:
             op,ids,arg=json.loads(self.rfile.read(min(64000,int(self.headers['Content-Length']))))
             with lock:
