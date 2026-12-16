@@ -1,0 +1,19 @@
+services:
+  parceldesk:
+    build: .
+    restart: unless-stopped
+    init: true
+    environment:
+      TZ: Asia/Kolkata
+    ports:
+      - "127.0.0.1:18765:8765"
+    volumes:
+      - parcels:/data
+    shm_size: 512mb
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/',timeout=4)"]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+volumes:
+  parcels:

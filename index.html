@@ -1,0 +1,37 @@
+<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>ParcelDesk</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7fa;color:#192e44;font:14px system-ui}header,nav,.bar{display:flex;align-items:center;gap:18px}header{background:#122d43;color:white;padding:19px 5%;font-size:20px}header span{color:#74e1c9;font-size:12px;margin-left:auto}nav{background:white;padding:0 5%;border-bottom:1px solid #dae2ea}button,input,textarea{font:inherit;color:inherit;border:1px solid #dae2ea;border-radius:9px;background:white;padding:10px 14px}button{cursor:pointer;font-weight:600}button:hover,.sel{background:#e3f7f3;border-color:#008877}nav button{border:0;border-bottom:3px solid transparent;padding:17px 0;border-radius:0}nav .sel{background:white;color:teal}.prime{background:#08796e;color:white}.prime:hover{background:#06564f}main{margin:32px 5%}h1{margin:0;font-size:29px;letter-spacing:-1px}small,p{display:block;color:#647589;line-height:1.7}#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:22px 0}#cards button{text-align:left;padding:17px;color:#536578}#cards b{display:block;font-size:28px;margin-top:6px}section,dialog{background:white;border:1px solid #dce4eb;border-radius:14px;padding:18px;overflow:auto}table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap;font-size:13px}th,td{padding:14px 10px;border-bottom:1px solid #edf0f4}th{background:#f6f8fb;text-transform:uppercase;font-size:11px;color:#637587;letter-spacing:.5px}td button{padding:6px 10px}.lr{border:0;color:teal;padding:0;font-size:14px}i{font:600 12px system-ui;background:#e6f1ff;color:#2562a2;padding:5px 10px;border-radius:20px}.s1{background:#fff0df;color:#a44a16}.s2{background:#eee8ff;color:#6847ac}.s3{background:#def8ef;color:#06776a}.s4,.s5{background:#edf1f6;color:#556677}dialog{width:min(450px,94%);padding:26px}dialog::backdrop{background:#10283c66}textarea{width:100%;height:180px}input{width:min(350px,100%)}.bar{flex-wrap:wrap}#msg{color:teal}@media(max-width:750px){#cards{grid-template-columns:1fr 1fr}nav{gap:12px;font-size:13px}}
+</style>
+<header><b>◈ &nbsp;ParcelDesk</b><span>VRL &nbsp; / &nbsp; PRIVATE · VRL</span></header>
+<nav><button onclick="go(0)">Undelivered</button><button onclick="go(1)">All parcels</button><button onclick="go(2)">＋ Add LRs</button></nav>
+<main><div class=bar><h1 id=titlebar></h1><button style="margin-left:auto" onclick="post('refresh',data.filter(active).map(r=>r[0]))">↻ Refresh open</button><button id=plus class=prime onclick="go(2)">＋ Add LRs</button></div>
+<div id=list><div id=cards></div><section><div class=bar style="margin-bottom:15px"><input id=q type=search placeholder="Search LR, customer or location" oninput="draw()"><small id=count></small></div><table><thead><tr><th>LR / Customer<th>From → To<th>Shipped<th>Last location<th>Status<th>Action</tr></thead><tbody id=rows></tbody></table></section></div>
+<section hidden id=entry style="max-width:680px;margin-top:22px"><b>Paste LR numbers</b><p>Separate 10-digit numbers with spaces, commas or new lines.</p><textarea id=box oninput="check()" placeholder="Enter LR numbers here"></textarea><p id=review></p><button onclick="go(0)">Cancel</button> <button class=prime id=save onclick="add()">Add parcels</button></section>
+<p id=msg></p><small>Saved on the server · Select an LR to edit customer details. Refresh checks open parcels one at a time.</small></main><dialog id=m></dialog>
+<script>
+let data=[]
+function esc(x){let el=document.createElement('span');el.textContent=x;return el.innerHTML.replaceAll('"','&quot;')}
+let tab,f,S=['In transit','No update 48h+','At destination','Delivered','Returned','Pending lookup','Review status'],active=r=>![3,4].includes(r[7])
+function go(n){tab=n;f=-1;q.value=box.value=msg.textContent='';document.querySelectorAll('nav button').forEach((b,i)=>b.className=i===n?'sel':'');titlebar.textContent=['Undelivered','All parcels','Add LR numbers'][n];list.hidden=plus.hidden=n===2;entry.hidden=n!==2;n===2?check():draw()}
+function draw(){let base=data.filter(r=>tab||active(r))
+cards.innerHTML=(tab?[-1,0,3,4]:[-1,5,2,0]).map((k,i)=>'<button class="'+(k===f?'sel':'')+'" onclick="f='+k+';draw()">'+(k<0?(tab?'All parcels':'Open parcels'):S[k])+'<b style="color:'+['#08796e','#c56720','#7758be','#3271b5'][i]+'">'+base.filter(r=>k<0||r[7]===k).length+'</b></button>').join('')
+let a=base.filter(r=>(f<0||r[7]===f)&&r.join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
+count.textContent=a.length+' parcels · Select an LR for details'
+rows.innerHTML=a.map(r=>{let i=data.indexOf(r);r=r.map(esc);return '<tr><td><button class=lr onclick="show('+i+',0)">'+r[0]+'</button><small>'+(r[1]||'+ Add details')+'</small><td>'+r[2]+' → <b>'+r[3]+'</b><td>'+r[4]+'<td>'+r[5]+'<small>'+r[6]+'</small><td><i class=s'+r[7]+'>'+(r[7]==6?r[10]:S[r[7]])+'</i><small>'+r[11]+'</small><td><button onclick="show('+i+',1)">'+(active(r)?'Resolve':'Reopen')+'</button></tr>'}).join('')||'<tr><td colspan=6>No matching parcels</td></tr>'}
+
+let lr
+function show(i,act){
+let r=data[i];lr=r[0]
+m.innerHTML='<button style="float:right" onclick="m.close()">Close</button><h2>LR '+lr+'</h2><p>'+esc(r[2]+' → '+r[3])+'<br>'+esc(r[8])+'<br>'+esc(r[10]+' · '+r[11])+'</p>'+(act?(active(r)?'<p>Confirm outcome and move to All parcels.</p><button class=prime onclick="state(3)">Delivered</button> <button onclick="state(4)">Order returned</button>':'<button onclick="state(5)">Reopen parcel</button>'):'<form id=form>'+Object.entries({name:'Customer name',mobile:'Mobile',cod:'COD amount (₹)',invoice:'Invoice number',notes:'Notes'}).map(([k,label])=>'<label>'+label+'<input style="display:block;margin:5px 0 12px;width:100%" name="'+k+'" maxlength="500" '+(k==='cod'?'type=number min=0 step=0.01':'')+' value="'+esc(r[9][k]||'')+'"></label>').join('')+'<button class=prime>Save details</button> '+(active(r)?'<button type=button onclick="refreshOne()">Refresh LR</button>':'')+'</form><p><a target=_blank rel=noopener href="https://www.vrlgroup.in/Tracking/TrackShipment">Open VRL tracking ↗</a></p>')
+if(!act)document.querySelector('#form').onsubmit=async e=>{e.preventDefault();await post('edit',[lr],Object.fromEntries(new FormData(e.target)));m.close()}
+m.showModal()}
+async function refreshOne(){await post('refresh',[lr]);m.close()}
+async function state(k){await post('state',[lr],k);m.close()}
+async function sync(){let res=await fetch('/data');if(!res.ok)throw Error();data=await res.json();if(tab!==undefined&&tab!==2)draw()}
+async function post(op,ids,arg=null){let res=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([op,ids,arg])});if(!res.ok)throw Error();await sync();msg.textContent=op==='refresh'?'Queued for VRL lookup':'Saved'}
+window.onunhandledrejection=()=>alert('Could not confirm changes. Check the local server and reload.')
+function check(){let a=box.value.split(/[\s,;]+/).filter(Boolean),v=a.filter(x=>/^\d{10}$/.test(x)),b=[...new Set(v)].filter(x=>!data.some(r=>r[0]===x));review.textContent=b.length+' new · '+(v.length-b.length)+' duplicates skipped · '+(a.length-v.length)+' invalid';save.disabled=!b.length;return b}
+
+async function add(){let a=check();await post('add',a);go(0);msg.textContent=a.length+' added · Checking VRL'}
+sync().then(()=>{go(0);setInterval(()=>{if(!m.open&&data.some(r=>r[11]==='Checking VRL…'))sync()},3000)})
+</script>
