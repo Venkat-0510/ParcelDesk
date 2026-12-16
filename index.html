@@ -19,29 +19,122 @@ thead tr{background:#f6f8fb}tbody tr{background:white;color:#192e44}
 .lookup{color:#056860;margin-right:7px;border-color:#99cbc6}
 .lookup:disabled{color:#526578;cursor:wait}
 @media(max-width:750px){td:last-child,th:last-child{position:static}}
+#cards.open{grid-template-columns:repeat(5,1fr)}
+#progressBox{margin-bottom:16px;background:white;border:1px solid #dae2ea;border-radius:12px;padding:14px 18px}
+#progressBox small{margin-left:auto}progress{width:100%;accent-color:#08796e;height:12px}
+.warn{color:#a14811;font-weight:600}
+@media(max-width:950px){#cards.open{grid-template-columns:repeat(2,1fr)}#progressBox small{margin:0}}
+main{margin:24px 2%}td,tbody td,th{padding:12px 8px}td input:not([type=checkbox]){width:135px;padding:4px;border-color:transparent;background:transparent;display:block}td input:focus,td input:hover{background:white;border-color:teal}input[type=checkbox]{width:auto;accent-color:#08796e;margin:0 5px 0 0}td label{display:block;margin:6px 0}td:nth-child(3),td:nth-child(4){white-space:normal;min-width:125px;max-width:200px}td:last-child button{display:block;margin:4px 0}#quick{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0}#quick button{font-size:12px;padding:7px 10px}button:disabled{cursor:default;opacity:.6}#halt{color:#ac253a}dialog{overflow:auto;max-height:90vh}#history p{border-left:3px solid teal;padding-left:10px;overflow-wrap:anywhere}#cards button{padding:12px}#cards b{font-size:24px}
 </style>
-<header><b>◈ &nbsp;ParcelDesk</b><span>VRL &nbsp; / &nbsp; PRIVATE · VRL</span></header>
+<header><b>◈ &nbsp;ParcelDesk</b><span>VRL &nbsp; / &nbsp; VPS</span></header>
 <nav><button onclick="go(0)">Undelivered</button><button onclick="go(1)">All parcels</button><button onclick="go(2)">＋ Add LRs</button></nav>
-<main><div class=bar><h1 id=titlebar></h1><button style="margin-left:auto" onclick="post('refresh',data.filter(active).map(r=>r[0]))">↻ Refresh open</button><button id=plus class=prime onclick="go(2)">＋ Add LRs</button></div>
-<div id=list><div id=cards></div><section><div class=bar style="margin-bottom:15px"><input id=q type=search placeholder="Search LR, customer or location" oninput="draw()"><small id=count></small></div><table><thead><tr><th>LR / Customer<th>From → To<th>Shipped<th>Last location<th>Status<th>Action</tr></thead><tbody id=rows></tbody></table></section></div>
+<main><div class=bar><h1 id=titlebar></h1><button id=bulk style="margin-left:auto" onclick="refreshView()">↻ Refresh open</button><button id=plus class=prime onclick="go(2)">＋ Add LRs</button></div>
+<div id=list><div id=cards></div><div id=progressBox><div class=bar><strong id=summary role=status></strong><button hidden id=halt onclick="post('stop',[])">■ Stop checking</button><small id=stamp></small></div><progress id=meter hidden aria-label="VRL lookup progress"></progress><small id=attention></small></div><section><div class=bar style="margin-bottom:15px"><input id=q type=search placeholder="Search LR, customer or location" oninput="draw()"><small id=count></small></div><div id=quick></div><table><thead><tr><th>LR / Customer<th>Mobile / COD (₹)<th>Route / Shipped<th>Location / Duration<th>Status / Last check<th>Follow-up<th>Action</tr></thead><tbody id=rows></tbody></table></section></div>
 <section hidden id=entry style="max-width:680px;margin-top:22px"><b>Paste LR numbers</b><p>Separate 10-digit numbers with spaces, commas or new lines.</p><textarea id=box oninput="check()" placeholder="Enter LR numbers here"></textarea><p id=review></p><button onclick="go(0)">Cancel</button> <button class=prime id=save onclick="add()">Add parcels</button></section>
-<p id=msg></p><small>Saved on the server · Select an LR to edit customer details. Refresh checks open parcels one at a time.</small></main><dialog id=m></dialog>
+<p id=msg></p><small>Saved on the server · Select an LR to edit customer details. Refresh checks one parcel at a time. No movement uses the last successful VRL result. Date-only scans count from the end of that day.</small></main><dialog id=m></dialog>
 <script>
 let data=[]
 function esc(x){let el=document.createElement('span');el.textContent=x;return el.innerHTML.replaceAll('"','&quot;')}
 let tab,f,S=['In transit','No update 48h+','At destination','Delivered','Returned','Pending lookup','Review status'],active=r=>![3,4].includes(r[7])
-function go(n){tab=n;f=-1;q.value=box.value=msg.textContent='';document.querySelectorAll('nav button').forEach((b,i)=>b.className=i===n?'sel':'');titlebar.textContent=['Undelivered','All parcels','Add LR numbers'][n];list.hidden=plus.hidden=n===2;entry.hidden=n!==2;n===2?check():draw()}
-function draw(){let base=data.filter(r=>tab||active(r))
-cards.innerHTML=(tab?[-1,0,3,4]:[-1,5,2,0]).map((k,i)=>'<button class="'+(k===f?'sel':'')+'" onclick="f='+k+';draw()">'+(k<0?(tab?'All parcels':'Open parcels'):S[k])+'<b style="color:'+(tab?['#08796e','#2368c5','#047354','#b52b42']:['#08796e','#995100','#7036b2','#2368c5'])[i]+'">'+base.filter(r=>k<0||r[7]===k).length+'</b></button>').join('')
-let a=base.filter(r=>(f<0||r[7]===f)&&r.join(' ').toLowerCase().includes(q.value.trim().toLowerCase()))
-count.textContent=a.length+' parcels · Select an LR for details'
-rows.innerHTML=a.map(r=>{let i=data.indexOf(r);r=r.map(esc);return '<tr class=s'+r[7]+'><td><button class=lr onclick="show('+i+',0)">'+r[0]+'</button><small>'+(r[1]||'+ Add details')+'</small><td>'+r[2]+' → <b>'+r[3]+'</b><td>'+r[4]+'<td>'+r[5]+'<small>'+r[6]+'</small><td><i class=s'+r[7]+'>'+(r[7]==6?r[10]:S[r[7]])+'</i><small>'+r[11]+'</small><td>'+lookupButton(i)+'<button onclick="show('+i+',1)">'+(active(r)?'Resolve':'Reopen')+'</button></tr>'}).join('')||'<tr><td colspan=6>No matching parcels</td></tr>'}
-
+function go(n){tab=n;f=-1;q.value=box.value=msg.textContent='';document.querySelectorAll('nav button').forEach((b,i)=>b.className=i===n?'sel':'');titlebar.textContent=['Undelivered','All parcels','Add LR numbers'][n];list.hidden=plus.hidden=n===2;entry.hidden=n!==2;bulk.hidden=n===2;n===2?check():draw()}
+const labels={0:'In transit',2:'At destination',3:'Delivered',4:'Returned',8:'Waiting > 2 days',9:'Lookup failed',10:'Arrived today',11:'No movement 48h',12:'Not informed',13:'Action required',14:'Return initiated'}
+let eligible=[],cooldown=14400
+const now=()=>Date.now()/1000
+const day=t=>Math.floor((t+19800)/86400)
+function dateDay(s){
+  if(!/^\d{1,2}-[A-Za-z]{3}-\d{4}$/.test(s))return NaN
+  return day(Date.parse(s.replaceAll('-',' ')+' 00:00:00 GMT+0530')/1000)
+}
+function durations(r){
+  const end=day(r[12].resolved||now()),start=dateDay(r[4])
+  const arrival=dateDay(r[7]===2?r[6]:r[12].arrival)
+  const age=active(r)||r[12].resolved?end-start:NaN
+  const transit=Number.isFinite(arrival)?arrival-start:r[7]===0?age:NaN
+  const waiting=active(r)||r[12].resolved?end-arrival:NaN
+  return {age,transit,waiting}
+}
+const days=n=>n>=0?n+'d':'—'
+function failed(r){return r[11].startsWith('Lookup failed')}
+function matches(r,k){
+ if(k<0)return true
+ if(k===8)return r[7]===2&&durations(r).waiting>2
+ if(k===9)return failed(r)
+ if(k===10)return r[7]===2&&durations(r).waiting===0
+ if(k===11){
+   const scan=r[12].scan||((dateDay(r[6])+1)*86400-19800)
+   return r[7]===0&&!failed(r)&&r[12].checked-scan>=172800
+ }
+ if(k===12)return r[7]===2&&!r[9].informed
+ if(k===13)return active(r)&&[8,9,11,12,14].some(n=>matches(r,n))
+ if(k===14)return active(r)&&r[9].returning
+ return r[7]===k
+}
+function relative(t){
+ if(!t)return 'No successful check'
+ const mins=Math.max(0,Math.floor((now()-t)/60))
+ return mins<1?'Just now':mins<60?mins+' min ago':Math.floor(mins/60)+' h '+mins%60+' min ago'
+}
+function exact(t){return t?new Date(t*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—'}
+function editCell(id,key,input){
+ if(!input.reportValidity())return
+ const value=input.type==='checkbox'?input.checked:input.value
+ const row=data.find(r=>r[0]===id)
+ row[9][key]=value
+ if(key==='name')row[1]=value
+ post('edit',[id],{[key]:value})
+}
+function field(r,key,name){
+ return '<input aria-label="'+name+' '+r[0]+'" maxlength="500" placeholder="'+name+'" '+(key==='cod'?'type=number min=0 step=0.01':'')+' value="'+esc(r[9][key]||'')+'" onchange="editCell(this.dataset.lr,this.dataset.key,this)" data-lr="'+r[0]+'" data-key="'+key+'">'
+}
+function flag(r,key,label){
+ return '<label><input type=checkbox data-lr="'+r[0]+'" data-key="'+key+'" '+(r[9][key]?'checked':'')+' onchange="editCell(this.dataset.lr,this.dataset.key,this)">'+label+'</label>'
+}
+function refreshView(){if(eligible.length&&!working)post('bulk',eligible.slice())}
+function draw(){
+ const base=data.filter(r=>tab||active(r))
+ const name=k=>k<0?(tab?'All parcels':'Open parcels'):labels[k]
+ const button=k=>'<button class="'+(k===f?'sel':'')+'" onclick="f='+k+';draw()">'+name(k)+' <b style="color:'+({0:'#2368c5',2:'#7036b2',8:'#995100',9:'#b52b42',4:'#b52b42'}[k]||'#08796e')+'">'+base.filter(r=>matches(r,k)).length+'</b></button>'
+ cards.className=tab?'':'open'
+ cards.innerHTML=(tab?[-1,0,3,4]:[-1,0,2,8,9]).map(button).join('')
+ quick.innerHTML=tab?'':[13,10,12,11,14].map(button).join('')
+ const term=q.value.trim().toLowerCase()
+ const visible=base.filter(r=>matches(r,f)&&[...r.slice(0,7),r[9].mobile,r[9].invoice].join(' ').toLowerCase().includes(term))
+ const open=visible.filter(active)
+ eligible=open.filter(r=>failed(r)||!r[12].checked||now()-r[12].checked>=cooldown).map(r=>r[0])
+ bulk.disabled=working||!eligible.length
+ bulk.textContent=(f===9?'Retry failed':'Refresh '+(term?'results':tab&&f<0?'open':name(f)))+' ('+eligible.length+')'
+ count.textContent=visible.length+' shown · '+(open.length-eligible.length)+' checked within 4h skipped · Individual refresh bypasses this limit'
+ rows.innerHTML=visible.map(r=>{
+ const i=data.indexOf(r),d=durations(r),meta=r[12],busy=r[11]==='Checking VRL…'
+ const duration=r[7]===2?'Waiting '+days(d.waiting)+' · Transit '+days(d.transit):'Age '+days(d.age)
+ return '<tr class=s'+r[7]+'><td><button class=lr onclick="show('+i+',0)">'+r[0]+'</button>'+field(r,'name','Customer')+field(r,'invoice','Invoice')+
+ '<td>'+field(r,'mobile','Mobile')+field(r,'cod','COD ₹')+
+ '<td>'+esc(r[2])+' → <b>'+esc(r[3])+'</b><small>'+esc(r[4])+'</small><td>'+esc(r[5])+'<small>'+esc(r[6])+'</small><small class="'+(matches(r,8)?'warn':'')+'">'+duration+'</small>'+
+ '<td><i class=s'+r[7]+'>'+esc(r[7]===6?r[10]:S[r[7]])+'</i>'+(failed(r)?'<small class=warn>Lookup failed</small>':busy?'<small>Checking VRL…</small>':'')+'<small title="'+exact(meta.checked)+'">'+relative(meta.checked)+'</small><small>'+(meta.seconds!=null?'Last attempt '+meta.seconds+'s':'')+'</small>'+
+ '<td>'+flag(r,'informed','Customer informed')+flag(r,'collected','COD collected')+
+ '<td>'+lookupButton(i)+'<button onclick="show('+i+',1)">'+(active(r)?'Resolve':'Reopen')+'</button></tr>'
+ }).join('')||'<tr><td colspan=7>No matching parcels</td></tr>'
+}
 let lr
 function show(i,act){
 let r=data[i];lr=r[0]
 m.innerHTML='<button style="float:right" onclick="m.close()">Close</button><h2>LR '+lr+'</h2><p>'+esc(r[2]+' → '+r[3])+'<br>'+esc(r[8])+'<br>'+esc(r[10]+' · '+r[11])+'</p>'+(act?(active(r)?'<p>Confirm outcome and move to All parcels.</p><button class=prime onclick="state(3)">Delivered</button> <button onclick="state(4)">Order returned</button>':'<button onclick="state(5)">Reopen parcel</button>'):'<form id=form>'+Object.entries({name:'Customer name',mobile:'Mobile',cod:'COD amount (₹)',invoice:'Invoice number',notes:'Notes'}).map(([k,label])=>'<label>'+label+'<input style="display:block;margin:5px 0 12px;width:100%" name="'+k+'" maxlength="500" '+(k==='cod'?'type=number min=0 step=0.01':'')+' value="'+esc(r[9][k]||'')+'"></label>').join('')+'<button class=prime>Save details</button> '+(active(r)?'<button type=button onclick="refreshOne()">Refresh LR</button>':'')+'</form><p><a target=_blank rel=noopener href="https://www.vrlgroup.in/Tracking/TrackShipment">Open VRL tracking ↗</a></p>')
-if(!act)document.querySelector('#form').onsubmit=async e=>{e.preventDefault();await post('edit',[lr],Object.fromEntries(new FormData(e.target)));m.close()}
+if(!act){
+ const editor=m.querySelector('form')
+ editor.querySelector('button').insertAdjacentHTML('beforebegin','<label style="display:block;margin:14px 0"><input type=checkbox id=returnFlag '+(r[9].returning?'checked':'')+'> Return initiated</label>')
+ editor.onsubmit=async e=>{
+   e.preventDefault()
+   const fields=Object.fromEntries(new FormData(editor))
+   fields.returning=editor.querySelector('#returnFlag').checked
+   await post('edit',[lr],fields)
+   m.close()
+ }
+}
+if(!act){
+ const d=durations(r)
+ m.querySelector('h2').insertAdjacentHTML('afterend','<small>Age '+days(d.age)+' · Transit '+days(d.transit)+' · Waiting '+days(d.waiting)+'</small>')
+ m.insertAdjacentHTML('beforeend','<div id=history><h3>Activity history</h3>'+((r[12].history||[]).slice().reverse().map(([t,text])=>'<p><small>'+exact(t)+'</small>'+esc(text)+'</p>').join('')||'<small>No activity recorded yet</small>')+'</div>')
+}
 m.showModal()}
 async function refreshOne(){await post('refresh',[lr]);m.close()}
 async function state(k){await post('state',[lr],k);m.close()}
@@ -64,11 +157,40 @@ async function refreshRow(button,i){
   try {await post('refresh',[id])}
   finally {button.disabled=false;button.textContent='↻ Refresh'}
 }
-async function sync(){let res=await fetch('/data');if(!res.ok)throw Error();data=(await res.json()).map(normalizeStatus);if(tab!==undefined&&tab!==2)draw()}
-async function post(op,ids,arg=null){let res=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([op,ids,arg])});if(!res.ok)throw Error();await sync();msg.textContent=op==='refresh'?'Queued for VRL lookup':'Saved'}
+let latest=0,working=false
+function displayProgress(p){
+  const done=p.total-p.remaining-(p.cancelled||0)
+  cooldown=p.cooldown
+  working=p.remaining>0
+  halt.hidden=!working
+  meter.hidden=!working
+  meter.max=p.total||1
+  meter.value=done
+  const failures=data.filter(r=>active(r)&&failed(r)).length
+  const waiting=data.filter(r=>r[7]===5&&!failed(r)&&r[11]!=='Checking VRL…').length
+  const secs=Math.max(0,Math.floor((p.ended||now())-(p.started||now())))
+  const elapsed=Math.floor(secs/60)+'m '+secs%60+'s'
+  summary.textContent=p.total?(working?'Refreshing':p.reason||'Last batch')+' · '+done+'/'+p.total+' processed · '+Math.floor(done*100/p.total)+'% · '+p.remaining+' left · '+p.failed+' failed · '+elapsed+(p.cancelled?' · '+p.cancelled+' cancelled':'')+(p.skipped?' · '+p.skipped+' skipped':''):'No refresh running'
+  attention.textContent=[failures?failures+' failed':'',waiting?waiting+' pending':'','10s gap · No automatic retries'].filter(Boolean).join(' · ')
+  stamp.textContent='Last successful lookup · '+relative(p.last)
+}
+function editing(){return !!document.activeElement?.closest('tbody input:not([type=checkbox])')}
+async function sync(){
+ const ticket=++latest
+ const res=await fetch('/dashboard')
+ if(!res.ok)throw Error()
+ const snapshot=await res.json()
+ if(ticket!==latest)return
+ data=snapshot.rows.map(normalizeStatus)
+ displayProgress(snapshot.progress)
+ if(tab!==undefined&&tab!==2&&!editing())draw()
+}
+async function post(op,ids,arg=null){let res=await fetch('/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([op,ids,arg])});if(!res.ok)throw Error();await sync();msg.textContent=['bulk','stop','refresh'].includes(op)?'':'Saved'}
 window.onunhandledrejection=()=>alert('Could not confirm changes. Check the local server and reload.')
 function check(){let a=box.value.split(/[\s,;]+/).filter(Boolean),v=a.filter(x=>/^\d{10}$/.test(x)),b=[...new Set(v)].filter(x=>!data.some(r=>r[0]===x));review.textContent=b.length+' new · '+(v.length-b.length)+' duplicates skipped · '+(a.length-v.length)+' invalid';save.disabled=!b.length;return b}
 
-async function add(){let a=check();await post('add',a);go(0);msg.textContent=a.length+' added · Checking VRL'}
-sync().then(()=>{go(0);setInterval(()=>{if(!m.open&&data.some(r=>r[11]==='Checking VRL…'))sync()},3000)})
+async function add(){let a=check();await post('add',a);go(0);msg.textContent=a.length+' added'}
+rows.addEventListener('focusout',()=>setTimeout(()=>{if(!editing()&&!m.open&&tab!==2)draw()},100))
+setInterval(()=>{if(!working&&!editing()&&!m.open&&tab!==2&&tab!==undefined)draw()},60000)
+sync().then(()=>{go(0);setInterval(()=>{if(working)sync().catch(()=>summary.textContent='Connection lost · Retrying…')},1500)})
 </script>
